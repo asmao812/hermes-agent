@@ -4472,18 +4472,21 @@ class FeishuAdapter(BasePlatformAdapter):
             request = self._build_reply_message_request(effective_reply_to, body)
             return await asyncio.to_thread(self._client.im.v1.message.reply, request)
 
-        # For topic/thread messages that fell back from reply→create, use
-        # thread_id as receive_id so the message lands in the topic instead of
-        # the main chat.
+        # For topic/thread messages that fell back from reply→create, reply to
+        # the thread root message so the message lands in the topic instead of
+        # the main chat.  Using `im.v1.message.create` with receive_id_type
+        # "thread_id" is not supported by the Feishu API (valid types are
+        # open_id / user_id / union_id / email / chat_id).
         _thread_id = (metadata or {}).get("thread_id")
         if _thread_id:
-            body = self._build_create_message_body(
-                receive_id=_thread_id,
-                msg_type=msg_type,
+            body = self._build_reply_message_body(
                 content=payload,
+                msg_type=msg_type,
+                reply_in_thread=True,
                 uuid_value=str(uuid.uuid4()),
             )
-            request = self._build_create_message_request("thread_id", body)
+            request = self._build_reply_message_request(_thread_id, body)
+            return await asyncio.to_thread(self._client.im.v1.message.reply, request)
         else:
             receive_id = chat_id
             receive_id_type = "chat_id"
